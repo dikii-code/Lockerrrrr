@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Locker</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff;
+    font-family: -apple-system, system-ui, sans-serif; overflow: hidden; }
+  #locker { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 24px;
+    background: radial-gradient(circle at 50% 30%, #1c1c1e, #000 70%); z-index: 10; }
+  .icon { font-size: 44px; }
+  .title { font-size: 17px; font-weight: 600; }
+  .dots { display: flex; gap: 14px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: #3a3a3c; transition: .1s; }
+  .dot.on { background: #fff; }
+  .err { font-size: 12px; color: #ff453a; height: 14px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+  .key { width: 72px; height: 72px; border-radius: 50%; border: 0;
+    background: rgba(255,255,255,.12); color: #fff; font-size: 22px;
+    display: flex; align-items: center; justify-content: center; }
+  .key:active { background: rgba(255,255,255,.3); }
+  .key.blank { background: transparent; pointer-events: none; }
+  .shake { animation: sh .35s; }
+  @keyframes sh { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)}
+    75%{transform:translateX(8px)} }
+  #content { position: fixed; inset: 0; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px; padding: 32px; text-align: center; }
+</style>
+</head>
+<body>
+
+<div id="locker">
+  <div class="icon">🔒</div>
+  <div class="title">Введите PIN</div>
+  <div class="dots" id="dots"></div>
+  <div class="err" id="err"></div>
+  <div class="pad" id="pad"></div>
+</div>
+
+<div id="content"></div>
+
+<script>
+  const PIN_HASH = "5db1fee4b5703808c48078a76768b155b421b210c0761cd6a5d223f4d99f1eaa";
+  const LENGTH = 4; 
+
+  let input = "";
+
+  const dots = document.getElementById("dots");
+  const err  = document.getElementById("err");
+  const pad  = document.getElementById("pad");
+  const locker = document.getElementById("locker");
+  const content = document.getElementById("content");
+
+  for (let i = 0; i < LENGTH; i++) {
+    const d = document.createElement("div");
+    d.className = "dot";
+    dots.appendChild(d);
+  }
+
+  const keys = ["1","2","3","4","5","6","7","8","9","","0","⌫"];
+  keys.forEach(k => {
+    const b = document.createElement("button");
+    b.className = "key" + (k === "" ? " blank" : "");
+    b.textContent = k;
+    if (k !== "") b.onclick = () => press(k);
+    pad.appendChild(b);
+  });
+
+  function render() {
+    [...dots.children].forEach((d, i) => d.classList.toggle("on", i < input.length));
+  }
+
+  function press(k) {
+    err.textContent = "";
+    if (k === "⌫") { input = input.slice(0, -1); render(); return; }
+    if (input.length >= LENGTH) return;
+    input += k; render();
+    if (input.length === LENGTH) setTimeout(check, 120);
+  }
+
+  async function check() {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+    const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
+    
+    if (hex === PIN_HASH) {
+      localStorage.setItem("unlocked", "1");
+      unlock();
+    } else {
+      locker.classList.add("shake");
+      err.textContent = "Неверный PIN";
+      setTimeout(() => { 
+        locker.classList.remove("shake"); 
+        input = ""; 
+        render(); 
+      }, 400);
+    }
+  }
+
+  function unlock() {
+    locker.style.display = "none";
+    content.style.display = "flex";
+    input = "";
+    render();
+
+    if (content.innerHTML.trim() === "") {
+      content.innerHTML = "<h2>Доступ открыт</h2><p>Здесь будет твой контент.</p>";
+    }
+  }
+
+  if (localStorage.getItem("unlocked") === "1") unlock();
+
+  // === БЛОКИРОВКА КНОПКИ "НАЗАД" ===
+  history.pushState(null, null, location.href);
+  window.onpopstate = function () {
+    history.go(1);
+  };
+
+  // === ОТКЛЮЧЕНИЕ ЗАКРЫТИЯ В ФОНЕ ===
+  // Таймер удален. Если свернуть браузер и вернуться - локер останется как был.
+  // (Если нужно, чтобы он все-таки закрывался при перезагрузке страницы, 
+  // то это сработает автоматически, так как localStorage сбросится только вручную).
+</script>
+</body>
+</html>
